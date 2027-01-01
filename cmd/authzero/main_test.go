@@ -63,6 +63,42 @@ func (f *fakeAccess) Authorize(r *http.Request, resource string) error {
 	return f.err
 }
 
+func TestTheDoorAfterASignInOverHTTP2(t *testing.T) {
+	var spoken []string
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { spoken = append(spoken, r.Proto) }))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	defer server.Close()
+	transport := server.Client().Transport.(*http.Transport)
+	get := func(client *http.Client, address string) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d", address, res.StatusCode)
+		}
+	}
+	get(&http.Client{Transport: transport}, server.URL)
+	p := project{Application: server.URL, Client: "c", Environment: map[string]string{"TOOLS": "/mcp/support"}}
+	d, closeDoor, err := openDoor(t.Context(), p, &fakeAccess{}, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDoor()
+	address, _ := strings.CutPrefix(d.environment()[0], "TOOLS=")
+	get(http.DefaultClient, address)
+	if !slices.Equal(spoken, []string{"HTTP/2.0", "HTTP/1.1"}) {
+		t.Errorf("spoken: %v", spoken)
+	}
+}
+
 func TestTheDoor(t *testing.T) {
 	var got *http.Request
 	var body string

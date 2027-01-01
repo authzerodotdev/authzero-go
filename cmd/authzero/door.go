@@ -44,6 +44,9 @@ func openDoor(ctx context.Context, p project, a access, transport *http.Transpor
 	plain.ForceAttemptHTTP2 = false
 	plain.Protocols = new(http.Protocols)
 	plain.Protocols.SetHTTP1(true)
+	if plain.TLSClientConfig != nil {
+		plain.TLSClientConfig.NextProtos = nil
+	}
 	d.proxy = &httputil.ReverseProxy{
 		Rewrite:        func(*httputil.ProxyRequest) {},
 		Transport:      plain,
