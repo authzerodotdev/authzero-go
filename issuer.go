@@ -16,6 +16,9 @@ type serverMetadata struct {
 	KeySet        string `json:"jwks_uri"`
 	Token         string `json:"token_endpoint"`
 	Introspection string `json:"introspection_endpoint"`
+	Authorize     string `json:"authorization_endpoint"`
+	Pushed        string `json:"pushed_authorization_request_endpoint"`
+	Revocation    string `json:"revocation_endpoint"`
 }
 
 type issuer struct {

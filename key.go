@@ -45,6 +45,10 @@ func (Credential) GoString() string { return "authzero.Credential" }
 func (c Credential) missing() bool { return c.secret == "" && c.key == nil }
 
 func (c Credential) authenticate(form url.Values, clientID, issuer string, now time.Time) (func(*http.Request), error) {
+	if c.missing() {
+		form.Set("client_id", clientID)
+		return func(*http.Request) {}, nil
+	}
 	if c.key == nil {
 		return func(r *http.Request) { r.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(c.secret)) }, nil
 	}

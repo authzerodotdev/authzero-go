@@ -29,7 +29,6 @@ type Service struct {
 	key    *signingKey
 	gate   gate
 	token  AccessToken
-	until  time.Time
 }
 
 type AccessToken struct {
@@ -37,6 +36,7 @@ type AccessToken struct {
 	Type      string
 	Scopes    []string
 	ExpiresAt time.Time
+	until     time.Time
 }
 
 func (AccessToken) String() string   { return "authzero.AccessToken" }
@@ -66,7 +66,7 @@ func (s *Service) get(ctx context.Context, refused string) (AccessToken, error) 
 		return AccessToken{}, err
 	}
 	defer s.gate.leave()
-	if s.token.Value != "" && s.token.Value != refused && s.issuer.now().Before(s.until) {
+	if s.token.Value != "" && s.token.Value != refused && s.issuer.now().Before(s.token.until) {
 		return s.token, nil
 	}
 	s.token = AccessToken{}
@@ -89,23 +89,28 @@ func (s *Service) get(ctx context.Context, refused string) (AccessToken, error) 
 	if a.status != http.StatusOK {
 		return AccessToken{}, problemOf(a)
 	}
+	want := schemeBearer
+	if s.key != nil {
+		want = schemeDPoP
+	}
+	s.token, _, err = tokenOf(a, want, now)
+	return s.token, err
+}
+
+func tokenOf(a answer, want string, now time.Time) (AccessToken, string, error) {
 	var in struct {
 		Value   string   `json:"access_token"`
 		Type    string   `json:"token_type"`
 		Expires *float64 `json:"expires_in"`
 		Scope   string   `json:"scope"`
-	}
-	want := schemeBearer
-	if s.key != nil {
-		want = schemeDPoP
+		Refresh string   `json:"refresh_token"`
 	}
 	if json.Unmarshal(a.body, &in) != nil || in.Value == "" || !strings.EqualFold(in.Type, want) || in.Expires == nil || *in.Expires < 0 || *in.Expires > latest {
-		return AccessToken{}, errors.New("authzero: the token endpoint answered without a usable token")
+		return AccessToken{}, "", errors.New("authzero: the token endpoint answered without a usable token")
 	}
 	lifetime := time.Duration(*in.Expires) * time.Second
-	s.token = AccessToken{Value: in.Value, Type: want, Scopes: strings.Fields(in.Scope), ExpiresAt: now.Add(lifetime)}
-	s.until = s.token.ExpiresAt.Add(-min(refreshBefore, lifetime/5))
-	return s.token, nil
+	ends := now.Add(lifetime)
+	return AccessToken{Value: in.Value, Type: want, Scopes: strings.Fields(in.Scope), ExpiresAt: ends, until: ends.Add(-min(refreshBefore, lifetime/5))}, in.Refresh, nil
 }
 
 func (s *Service) proves(r *http.Request, token string) error {

@@ -2,7 +2,7 @@
 
 # AuthZero for Go
 
-This library connects a Go program to [AuthZero](https://authzero.dev). It has six parts, and each works alone. It uses only the standard library.
+This library connects a Go program to [AuthZero](https://authzero.dev). Each part works alone. It uses only the standard library.
 
 | Part | What it does |
 | --- | --- |
@@ -11,6 +11,7 @@ This library connects a Go program to [AuthZero](https://authzero.dev). It has s
 | `NewService` | Gets access tokens for a service with a secret or a private key, and keeps them until shortly before they end |
 | `NewDecisions` | Asks whether somebody may do something, with AuthZEN |
 | `NewManagement` | Calls the management API and turns its problems into errors |
+| `SignIn` | Signs a person in from a program on their own computer, and keeps the access until `End` takes it back |
 | `Management.MCPServers` | Turns APIs into MCP servers and publishes their tools |
 
 ```sh
@@ -36,6 +37,15 @@ mux.Handle("/invoices", verifier.Protect("invoices:read")(invoices))
 In the handler, `authzero.TokenFrom(r.Context())` gives the token: who calls, for which tenant, through which agents and until when.
 
 The other parts are shown in the [documentation](https://developers.authzero.dev/sdks).
+
+## Run a program without keys
+
+```sh
+go install github.com/authzerodotdev/authzero-go/cmd/authzero@latest
+authzero run -- claude
+```
+
+The command signs you in, starts a program and gives it addresses on your own computer instead of keys. When the program ends, so does its access. [How it works](https://developers.authzero.dev/relay/run).
 
 ## What it checks
 
