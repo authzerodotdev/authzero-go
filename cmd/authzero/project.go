@@ -12,7 +12,10 @@ import (
 	"strings"
 )
 
-const maxProject = 64 << 10
+const (
+	defaultProject = "authzero.json"
+	maxProject     = 64 << 10
+)
 
 var variableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
@@ -23,10 +26,10 @@ type project struct {
 	Environment map[string]string `json:"environment"`
 }
 
-func readProject(name string) (project, error) {
+func readNames(name string) (project, error) {
 	f, err := os.Open(name) //nolint:gosec // the person names the file
 	if errors.Is(err, os.ErrNotExist) {
-		return project{}, fmt.Errorf("there is no %s here; see https://developers.authzero.dev/relay/run", name)
+		return project{}, fmt.Errorf("there is no %s here; see https://developers.authzero.dev/relay/run%w", name, silent{err})
 	}
 	if err != nil {
 		return project{}, err
@@ -41,8 +44,19 @@ func readProject(name string) (project, error) {
 	if _, err := d.Token(); !errors.Is(err, io.EOF) {
 		return project{}, fmt.Errorf("%s: there is something after the object", name)
 	}
-	if p.Application == "" || p.Client == "" || len(p.Environment) == 0 {
-		return project{}, fmt.Errorf("%s needs application, client and environment", name)
+	if p.Application == "" || p.Client == "" {
+		return project{}, fmt.Errorf("%s needs application and client", name)
+	}
+	return p, nil
+}
+
+func readProject(name string) (project, error) {
+	p, err := readNames(name)
+	if err != nil {
+		return project{}, err
+	}
+	if len(p.Environment) == 0 {
+		return project{}, fmt.Errorf("%s needs environment", name)
 	}
 	for variable, path := range p.Environment {
 		if !variableName.MatchString(variable) {
@@ -54,6 +68,11 @@ func readProject(name string) (project, error) {
 	}
 	return p, nil
 }
+
+type silent struct{ error }
+
+func (silent) Error() string   { return "" }
+func (s silent) Unwrap() error { return s.error }
 
 func resourceOf(path string) (string, bool) {
 	parts, ok := partsOf(path)

@@ -25,12 +25,20 @@ import (
 
 const usage = `usage:
   authzero run [--project FILE] [--goal TEXT [--for DURATION]] [--no-browser] -- PROGRAM [ARGUMENTS]
+  authzero share ROUTE --to ADDRESS [--key-env NAME | --key-file FILE] [--only TOOLS] [--allow-network] [--no-browser]
+  authzero share ROUTE [--only TOOLS] [--no-browser] -- PROGRAM [ARGUMENTS]
   authzero version
 
 "authzero run" signs you in, starts the program and gives it addresses on this
 computer instead of keys. When the program ends, so does its access.
 
 https://developers.authzero.dev/relay/run
+
+"authzero share" connects an MCP server on this computer, so that the agents
+that work for you reach it, and nobody else. Which application and client comes
+from --application and --client, or from authzero.json (--project FILE).
+
+https://developers.authzero.dev/relay/share
 `
 
 const (
@@ -54,6 +62,8 @@ func command(args []string, in io.Reader, out, notes io.Writer) int {
 		_, _ = fmt.Fprintln(out, version)
 		return 0
 	case len(args) > 0 && args[0] == "run":
+	case len(args) > 0 && args[0] == "share":
+		return shareCommand(args[1:], notes)
 	case len(args) == 1 && slices.Contains([]string{"help", "--help", "-h"}, args[0]):
 		_, _ = fmt.Fprint(out, usage)
 		return 0
@@ -71,7 +81,7 @@ func command(args []string, in io.Reader, out, notes io.Writer) int {
 func run(args []string, in io.Reader, out, notes io.Writer) (int, error) {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	file := flags.String("project", "authzero.json", "")
+	file := flags.String("project", defaultProject, "")
 	goal := flags.String("goal", "", "")
 	length := flags.Duration("for", 8*time.Hour, "")
 	quiet := flags.Bool("no-browser", false, "")
